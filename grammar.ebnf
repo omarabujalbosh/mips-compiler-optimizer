@@ -1,0 +1,153 @@
+(*
+  Mini-language syntax grammar.
+  Notation: EBNF.
+  Start symbol: program.
+  Terminal names correspond to TokenType member names in lexer.py.
+  Lexical definitions (Number, Identifier, keywords, operators, comments,
+  and whitespace) are implemented by the Lexer and documented separately
+  in grammar_decisions.md.
+*)
+
+(* ============================================================ *)
+(* 1. PROGRAM                                                     *)
+(* ============================================================ *)
+
+program ::= ( function_definition { function_definition } [ main_section ]
+            | main_section ) Eof ;
+
+main_section ::= main_item { main_item } ;
+main_item    ::= statement ;
+
+
+(* ============================================================ *)
+(* 2. FUNCTIONS                                                   *)
+(* ============================================================ *)
+
+function_definition ::= Int Identifier LParen RParen block ;
+
+function_call ::= Identifier LParen RParen ;
+
+
+(* ============================================================ *)
+(* 3. DECLARATIONS                                                *)
+(* ============================================================ *)
+
+declaration ::= variable_declaration
+              | array_declaration ;
+
+variable_declaration ::= Int Identifier [ Assign expression ] Semicolon ;
+
+array_declaration ::= Int Identifier LBracket Number RBracket Semicolon ;
+
+
+(* ============================================================ *)
+(* 4. STATEMENTS                                                  *)
+(* ============================================================ *)
+
+statement ::= block
+            | declaration
+            | assignment_statement
+            | print_statement
+            | if_statement
+            | while_statement
+            | for_statement
+            | return_statement ;
+
+block ::= LBrace { statement } RBrace ;
+
+assignment_statement ::= assignment_core Semicolon ;
+
+assignment_core ::= assignment_target Assign expression ;
+
+assignment_target ::= Identifier
+                    | array_access ;
+
+print_statement ::= Print LParen expression RParen Semicolon ;
+
+if_statement ::= If LParen condition RParen block [ else_clause ] ;
+
+else_clause ::= Else ( if_statement | block ) ;
+
+while_statement ::= While LParen condition RParen block ;
+
+for_statement ::= For LParen
+                  assignment_core Semicolon
+                  condition Semicolon
+                  assignment_core
+                  RParen
+                  block ;
+
+return_statement ::= Return expression Semicolon ;
+
+
+(* ============================================================ *)
+(* 5. CONDITIONS                                                  *)
+(* ============================================================ *)
+
+condition ::= arithmetic_expression comparison_operator arithmetic_expression ;
+
+comparison_operator ::= Less
+                      | LessEq
+                      | Greater
+                      | GreaterEq
+                      | Equal
+                      | NotEqual ;
+
+
+(* ============================================================ *)
+(* 6. ARITHMETIC EXPRESSIONS                                      *)
+(*    Ternary expressions are not permitted in this category.    *)
+(* ============================================================ *)
+
+arithmetic_expression ::= arithmetic_additive_expression ;
+
+arithmetic_additive_expression ::= arithmetic_multiplicative_expression
+                                   { (Plus | Minus) arithmetic_multiplicative_expression } ;
+
+arithmetic_multiplicative_expression ::= arithmetic_unary_expression
+                                         { Mul arithmetic_unary_expression } ;
+
+arithmetic_unary_expression ::= Minus arithmetic_unary_expression
+                              | arithmetic_primary ;
+
+arithmetic_primary ::= Number
+                     | Identifier
+                     | function_call
+                     | array_access
+                     | LParen arithmetic_expression RParen ;
+
+
+(* ============================================================ *)
+(* 7. GENERAL EXPRESSIONS                                        *)
+(*    Ternary expressions are permitted.                        *)
+(* ============================================================ *)
+
+expression ::= ternary_expression ;
+
+ternary_expression ::= ternary_condition Question expression Colon ternary_expression
+                     | additive_expression ;
+
+ternary_condition ::= condition
+                    | LParen condition RParen ;
+
+additive_expression ::= multiplicative_expression
+                        { (Plus | Minus) multiplicative_expression } ;
+
+multiplicative_expression ::= unary_expression
+                              { Mul unary_expression } ;
+
+unary_expression ::= Minus unary_expression
+                   | primary ;
+
+primary ::= Number
+          | Identifier
+          | function_call
+          | array_access
+          | LParen expression RParen ;
+
+
+(* ============================================================ *)
+(* 8. ARRAY ACCESS                                                *)
+(* ============================================================ *)
+
+array_access ::= Identifier LBracket arithmetic_expression RBracket ;
