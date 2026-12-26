@@ -1,5 +1,6 @@
 import sys
 from lexer import Lexer
+from parser import Parser
 from errors import CompilerError
 
 if len(sys.argv) != 2:
@@ -17,9 +18,9 @@ except FileNotFoundError:
 
 try:
     tokens = Lexer(source).lex()
+    tree = Parser(tokens).parse()
 except CompilerError as e:
     print(f"{type(e).__name__}: {e}")
     sys.exit(1)
 
-for t in tokens:
-    print(f"Line {t.location.row}:{t.location.column:<2} -> {t._type.name}({t.value!r})")
+print(tree)
