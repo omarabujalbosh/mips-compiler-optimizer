@@ -1,0 +1,12 @@
+// Test while loop, if/else, and constant folding
+int i = 0;
+int sum = 0;
+while (i < 5) {
+    sum = sum + i;
+    i = i + 1;
+}
+if (sum == 10) {
+    print(sum);
+} else {
+    print(0);
+}

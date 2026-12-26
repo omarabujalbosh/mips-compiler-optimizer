@@ -1,5 +1,6 @@
 import re
 from dataclasses import dataclass
+from typing import List
 
 @dataclass
 class Token:
@@ -7,52 +8,60 @@ class Token:
     value: str
     line: int
 
+KEYWORDS = {
+    "int": "INT",
+    "if": "IF",
+    "else": "ELSE",
+    "while": "WHILE",
+    "for": "FOR",
+    "print": "PRINT",
+}
+
 TOKEN_SPEC = [
-    ("SKIP",     r"[ \t\r]+"),
-    ("NEWLINE",  r"\n"),
-    ("COMMENT",  r"//[^\n]*"),
-    ("LE",       r"<="),
-    ("GE",       r">="),
+    ("COMMENT",  r"//.*"),
+    ("NUMBER",   r"\d+"),
+    ("IDENT",    r"[A-Za-z_][A-Za-z0-9_]*"),
     ("EQ",       r"=="),
     ("NE",       r"!="),
+    ("LE",       r"<="),
+    ("GE",       r">="),
     ("ASSIGN",   r"="),
+    ("LT",       r"<"),
+    ("GT",       r">"),
     ("PLUS",     r"\+"),
     ("MINUS",    r"-"),
     ("STAR",     r"\*"),
-    ("LT",       r"<"),
-    ("GT",       r">"),
-    ("QUES",     r"\?"),
-    ("COLON",    r":"),
-    ("SEMI",     r";"),
-    ("COMMA",    r","),
+    ("SLASH",    r"/"),
     ("LPAREN",   r"\("),
     ("RPAREN",   r"\)"),
     ("LBRACE",   r"\{"),
     ("RBRACE",   r"\}"),
-    ("LBRACKET", r"\["),
-    ("RBRACKET", r"\]"),
-    ("INT",      r"\d+"),
-    ("IDENT",    r"[A-Za-z_][A-Za-z0-9_]*"),
+    ("SEMI",     r";"),
+    ("NEWLINE",  r"\n"),
+    ("SKIP",     r"[ \t\r]+"),
     ("MISMATCH", r"."),
 ]
 
-KEYWORDS = {"int", "if", "else", "for", "while", "return", "print"}
 MASTER_RE = re.compile("|".join(f"(?P<{name}>{pat})" for name, pat in TOKEN_SPEC))
 
-def tokenize(source: str) -> list[Token]:
-    tokens: list[Token] = []
+def tokenize(code: str) -> List[Token]:
+    tokens: List[Token] = []
     line = 1
-    for m in MASTER_RE.finditer(source):
-        kind = m.lastgroup
-        val = m.group()
+    for mo in MASTER_RE.finditer(code):
+        kind = mo.lastgroup
+        value = mo.group()
         if kind == "NEWLINE":
             line += 1
         elif kind in ("SKIP", "COMMENT"):
             continue
+        elif kind == "IDENT":
+            tok_type = KEYWORDS.get(value, "IDENT")
+            tokens.append(Token(tok_type, value, line))
+        elif kind == "NUMBER":
+            tokens.append(Token("NUMBER", value, line))
         elif kind == "MISMATCH":
-            raise SyntaxError(f"Unexpected character {val!r} at line {line}")
+            raise SyntaxError(f"Unexpected character {value!r} on line {line}")
         else:
-            if kind == "IDENT" and val in KEYWORDS:
-                kind = val.upper()
-            tokens.append(Token(kind, val, line))
+            tokens.append(Token(kind, value, line))
+    tokens.append(Token("EOF", "", line))
     return tokens
