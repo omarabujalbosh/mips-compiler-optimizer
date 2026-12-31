@@ -1,27 +1,8 @@
 from ast_nodes import (
-    ArrayAccess,
-    ArrayDecl,
-    Assign,
-    Block,
-    Call,
-    Compare,
-    Const,
-    For,
-    Function,
-    If,
-    Mul,
-    Neg,
-    Print,
-    Program,
-    Return,
-    Sub,
-    Ternary,
-    Var,
-    VarDecl,
-    While,
-    Add,
+    Program, Function, Block, VarDecl, ArrayDecl, Assign, Print,
+    If, While, For, Return, Const, Var, ArrayAccess, Call,
+    Add, Sub, Mul, Neg, Compare, Ternary,
 )
-
 
 class CodeGenerator:
     def __init__(self, tree: Program) -> None:
@@ -31,6 +12,7 @@ class CodeGenerator:
         self.temp_available: list[str] = [f"$t{i}" for i in reversed(range(10))]
         self.label_counter: int = 0
         self.active_temps: set[str] = set()
+        self.current_function: str | None = None
 
     def emit_text(self, instruction: str) -> None:
         self.text_section.append(instruction)
@@ -59,9 +41,44 @@ class CodeGenerator:
         self.temp_available.append(register)
 
     def generate(self) -> str:
+        if self.tree.functions:
+            self.emit_text("j main")
+            for fn in self.tree.functions:
+                self.generate_function(fn)
+
+        self.emit_text("main:")
+        for stmt in getattr(self.tree, "statements", []):
+            self.generate_statement(stmt)
+
+        self.emit_text("li $v0, 10")
+        self.emit_text("syscall")
+
         data: list[str] = [".data"] + self.data_section
-        text: list[str] = [".text", ".globl main", "main:"] + self.text_section
+        text: list[str] = [".text", ".globl main"] + self.text_section
         return "\n".join(data + [""] + text)
+
+    def generate_statement(self, node) -> None:
+        if isinstance(node, Block):
+            for s in node.statements:
+                self.generate_statement(s)
+        elif isinstance(node, VarDecl):
+            self.generate_var_decl(node)
+        elif isinstance(node, ArrayDecl):
+            self.generate_array_decl(node)
+        elif isinstance(node, Assign):
+            self.generate_assign(node)
+        elif isinstance(node, Print):
+            self.generate_print(node)
+        elif isinstance(node, If):
+            self.generate_if(node)
+        elif isinstance(node, While):
+            self.generate_while(node)
+        elif isinstance(node, For):
+            self.generate_for(node)
+        elif isinstance(node, Return):
+            self.generate_return(node)
+        else:
+            raise TypeError(f"Unsupported statement: {type(node).__name__}")
 
     def generate_expression(self, node):
         if isinstance(node, Const):
@@ -69,6 +86,12 @@ class CodeGenerator:
 
         elif isinstance(node, Var):
             return self.generate_var(node)
+
+        elif isinstance(node, ArrayAccess):
+            return self.generate_array_access(node)
+
+        elif isinstance(node, Call):
+            return self.generate_call(node)
 
         elif isinstance(node, Add):
             return self.generate_add(node)
@@ -142,24 +165,18 @@ class CodeGenerator:
         register: str = self.new_temp()
         if node.op == "<":
             self.emit_text(f"slt {register}, {left}, {right}")
-
         elif node.op == ">":
             self.emit_text(f"slt {register}, {right}, {left}")
-
         elif node.op == "<=":
             self.emit_text(f"slt {register}, {right}, {left}")
             self.emit_text(f"xori {register}, {register}, 1")
-
         elif node.op == ">=":
             self.emit_text(f"slt {register}, {left}, {right}")
             self.emit_text(f"xori {register}, {register}, 1")
-
         elif node.op == "==":
             self.emit_text(f"seq {register}, {left}, {right}")
-
         elif node.op == "!=":
             self.emit_text(f"sne {register}, {left}, {right}")
-
         else:
             raise ValueError(f"Unsupported comparison operator: {node.op}")
 
@@ -208,29 +225,6 @@ class CodeGenerator:
         self.free_temp(register)
 
     # ==================== Saif's Work ====================
-
-    def generate_statement(self, node) -> None:
-        if isinstance(node, Block):
-            for s in node.statements:
-                self.generate_statement(s)
-        elif isinstance(node, VarDecl):
-            self.generate_var_decl(node)
-        elif isinstance(node, ArrayDecl):
-            self.generate_array_decl(node)
-        elif isinstance(node, Assign):
-            self.generate_assign(node)
-        elif isinstance(node, Print):
-            self.generate_print(node)
-        elif isinstance(node, If):
-            self.generate_if(node)
-        elif isinstance(node, While):
-            self.generate_while(node)
-        elif isinstance(node, For):
-            self.generate_for(node)
-        elif isinstance(node, Return):
-            self.generate_return(node)
-        else:
-            raise TypeError(f"Unsupported statement: {type(node).__name__}")
 
     # Arrays
     def generate_array_decl(self, node: ArrayDecl) -> None:
@@ -327,7 +321,7 @@ class CodeGenerator:
 
     # Functions
     def generate_function(self, node: Function) -> None:
-        self._current_func = node.name
+        self.current_function = node.name
         self.emit_text(f"{node.name}:")
         self.emit_text("addi $sp, $sp, -4")
         self.emit_text("sw $ra, 0($sp)")
@@ -338,7 +332,7 @@ class CodeGenerator:
         self.emit_text("lw $ra, 0($sp)")
         self.emit_text("addi $sp, $sp, 4")
         self.emit_text("jr $ra")
-        self._current_func = None
+        self.current_function = None
 
     def generate_call(self, node: Call) -> str:
         self.emit_text(f"jal {node.name}")
@@ -350,8 +344,7 @@ class CodeGenerator:
         val_reg = self.generate_expression(node.value)
         self.emit_text(f"move $v0, {val_reg}")
         self.free_temp(val_reg)
-        func_name = getattr(self, "_current_func", None)
-        if func_name:
-            self.emit_text(f"j end_{func_name}")
+        if self.current_function is not None:
+            self.emit_text(f"j end_{self.current_function}")
         else:
             self.emit_text("jr $ra")
