@@ -1,6 +1,26 @@
-from ast_nodes import ArrayAccess, Program
-
-from ast_nodes import Const, Var, Add, Sub, Mul, Neg, Compare, Ternary, VarDecl, Assign
+from ast_nodes import (
+    ArrayAccess,
+    ArrayDecl,
+    Assign,
+    Block,
+    Call,
+    Compare,
+    Const,
+    For,
+    Function,
+    If,
+    Mul,
+    Neg,
+    Print,
+    Program,
+    Return,
+    Sub,
+    Ternary,
+    Var,
+    VarDecl,
+    While,
+    Add,
+)
 
 
 class CodeGenerator:
@@ -189,36 +209,149 @@ class CodeGenerator:
 
     # ==================== Saif's Work ====================
 
+    def generate_statement(self, node) -> None:
+        if isinstance(node, Block):
+            for s in node.statements:
+                self.generate_statement(s)
+        elif isinstance(node, VarDecl):
+            self.generate_var_decl(node)
+        elif isinstance(node, ArrayDecl):
+            self.generate_array_decl(node)
+        elif isinstance(node, Assign):
+            self.generate_assign(node)
+        elif isinstance(node, Print):
+            self.generate_print(node)
+        elif isinstance(node, If):
+            self.generate_if(node)
+        elif isinstance(node, While):
+            self.generate_while(node)
+        elif isinstance(node, For):
+            self.generate_for(node)
+        elif isinstance(node, Return):
+            self.generate_return(node)
+        else:
+            raise TypeError(f"Unsupported statement: {type(node).__name__}")
+
     # Arrays
-    def generate_array_decl(self, node):
-        pass
+    def generate_array_decl(self, node: ArrayDecl) -> None:
+        self.emit_data(f"{node.name}: .space {node.size * 4}")
 
-    def generate_array_access(self, node):
-        pass
+    def generate_array_access(self, node: ArrayAccess) -> str:
+        idx_reg = self.generate_expression(node.index)
+        offset_reg = self.new_temp()
+        self.emit_text(f"sll {offset_reg}, {idx_reg}, 2")
+        self.free_temp(idx_reg)
 
-    def generate_array_assign(self, node: ArrayAccess, register: str):
-        pass
+        addr_reg = self.new_temp()
+        self.emit_text(f"la {addr_reg}, {node.name}")
+        self.emit_text(f"add {addr_reg}, {addr_reg}, {offset_reg}")
+        self.free_temp(offset_reg)
+
+        val_reg = self.new_temp()
+        self.emit_text(f"lw {val_reg}, 0({addr_reg})")
+        self.free_temp(addr_reg)
+        return val_reg
+
+    def generate_array_assign(self, node: ArrayAccess, register: str) -> None:
+        idx_reg = self.generate_expression(node.index)
+        offset_reg = self.new_temp()
+        self.emit_text(f"sll {offset_reg}, {idx_reg}, 2")
+        self.free_temp(idx_reg)
+
+        addr_reg = self.new_temp()
+        self.emit_text(f"la {addr_reg}, {node.name}")
+        self.emit_text(f"add {addr_reg}, {addr_reg}, {offset_reg}")
+        self.free_temp(offset_reg)
+
+        self.emit_text(f"sw {register}, 0({addr_reg})")
+        self.free_temp(addr_reg)
 
     # Control Flow
-    def generate_if(self, node):
-        pass
+    def generate_if(self, node: If) -> None:
+        cond_reg = self.generate_expression(node.condition)
+        else_label = self.new_label()
+        end_label = self.new_label()
 
-    def generate_while(self, node):
-        pass
+        self.emit_text(f"beq {cond_reg}, $zero, {else_label}")
+        self.free_temp(cond_reg)
 
-    def generate_for(self, node):
-        pass
+        self.generate_statement(node.then_block)
+        self.emit_text(f"j {end_label}")
+
+        self.emit_text(f"{else_label}:")
+        if node.else_branch is not None:
+            self.generate_statement(node.else_branch)
+
+        self.emit_text(f"{end_label}:")
+
+    def generate_while(self, node: While) -> None:
+        start_label = self.new_label()
+        end_label = self.new_label()
+
+        self.emit_text(f"{start_label}:")
+        cond_reg = self.generate_expression(node.condition)
+        self.emit_text(f"beq {cond_reg}, $zero, {end_label}")
+        self.free_temp(cond_reg)
+
+        self.generate_statement(node.body)
+        self.emit_text(f"j {start_label}")
+        self.emit_text(f"{end_label}:")
+
+    def generate_for(self, node: For) -> None:
+        start_label = self.new_label()
+        end_label = self.new_label()
+
+        self.generate_statement(node.init)
+        self.emit_text(f"{start_label}:")
+
+        cond_reg = self.generate_expression(node.condition)
+        self.emit_text(f"beq {cond_reg}, $zero, {end_label}")
+        self.free_temp(cond_reg)
+
+        self.generate_statement(node.body)
+        self.generate_statement(node.update)
+        self.emit_text(f"j {start_label}")
+        self.emit_text(f"{end_label}:")
 
     # Output
-    def generate_print(self, node):
-        pass
+    def generate_print(self, node: Print) -> None:
+        val_reg = self.generate_expression(node.value)
+        self.emit_text(f"move $a0, {val_reg}")
+        self.emit_text("li $v0, 1")
+        self.emit_text("syscall")
+        self.free_temp(val_reg)
+
+        self.emit_text("li $a0, 10")
+        self.emit_text("li $v0, 11")
+        self.emit_text("syscall")
 
     # Functions
-    def generate_function(self, node):
-        pass
+    def generate_function(self, node: Function) -> None:
+        self._current_func = node.name
+        self.emit_text(f"{node.name}:")
+        self.emit_text("addi $sp, $sp, -4")
+        self.emit_text("sw $ra, 0($sp)")
 
-    def generate_call(self, node):
-        pass
+        self.generate_statement(node.body)
 
-    def generate_return(self, node):
-        pass
+        self.emit_text(f"end_{node.name}:")
+        self.emit_text("lw $ra, 0($sp)")
+        self.emit_text("addi $sp, $sp, 4")
+        self.emit_text("jr $ra")
+        self._current_func = None
+
+    def generate_call(self, node: Call) -> str:
+        self.emit_text(f"jal {node.name}")
+        res_reg = self.new_temp()
+        self.emit_text(f"move {res_reg}, $v0")
+        return res_reg
+
+    def generate_return(self, node: Return) -> None:
+        val_reg = self.generate_expression(node.value)
+        self.emit_text(f"move $v0, {val_reg}")
+        self.free_temp(val_reg)
+        func_name = getattr(self, "_current_func", None)
+        if func_name:
+            self.emit_text(f"j end_{func_name}")
+        else:
+            self.emit_text("jr $ra")
