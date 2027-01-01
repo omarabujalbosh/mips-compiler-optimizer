@@ -1,9 +1,73 @@
-int a[5];
-int i;
-int x = 3;
-int y;
-y = (x + 2) * 4;
-for (i = 0; i < 5; i = i + 1) {
-a[i] = i * y;
+int inner() {
+    return 7 * 6 + 5;
 }
-print(a[4]);
+
+int middle() {
+    return inner() + 3;
+}
+
+int outer() {
+    return middle() * 2 + inner();
+}
+
+int arr[5];
+int i;
+int sum;
+int counter;
+int total;
+int x;
+int a;
+int b;
+int c;
+int result;
+int flag;
+int negative;
+int ternary_result;
+
+x = 100;
+
+a = x + outer();
+b = outer() + x;
+c = outer() * 2 + middle();
+
+for (i = 0; i < 5; i = i + 1) {
+    arr[i] = (i + 1) * 2;
+}
+
+sum = 0;
+
+for (i = 0; i < 5; i = i + 1) {
+    sum = sum + arr[i];
+}
+
+counter = 0;
+total = 0;
+
+while (counter < 3) {
+    total = total + counter;
+    counter = counter + 1;
+}
+
+if (sum > 25) {
+    result = sum + total;
+} else {
+    result = sum - total;
+}
+
+flag = (a == 247) ? 1 : 0;
+
+negative = -5 * 3;
+
+ternary_result = (result > 30) ? result : 0;
+
+print(a);
+print(b);
+print(c);
+print(arr[0]);
+print(arr[4]);
+print(sum);
+print(total);
+print(result);
+print(flag);
+print(negative);
+print(ternary_result);

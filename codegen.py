@@ -1,8 +1,27 @@
 from ast_nodes import (
-    Program, Function, Block, VarDecl, ArrayDecl, Assign, Print,
-    If, While, For, Return, Const, Var, ArrayAccess, Call,
-    Add, Sub, Mul, Neg, Compare, Ternary,
+    Program,
+    Function,
+    Block,
+    VarDecl,
+    ArrayDecl,
+    Assign,
+    Print,
+    If,
+    While,
+    For,
+    Return,
+    Const,
+    Var,
+    ArrayAccess,
+    Call,
+    Add,
+    Sub,
+    Mul,
+    Neg,
+    Compare,
+    Ternary,
 )
+
 
 class CodeGenerator:
     def __init__(self, tree: Program) -> None:
@@ -335,9 +354,18 @@ class CodeGenerator:
         self.current_function = None
 
     def generate_call(self, node: Call) -> str:
+        sorted_regs = sorted(self.active_temps)
+        if sorted_regs:
+            self.emit_text(f"addi $sp, $sp, -{len(sorted_regs) * 4}")
+            for index, register in enumerate(sorted_regs):
+                self.emit_text(f"sw {register}, {index * 4}($sp)")
         self.emit_text(f"jal {node.name}")
         res_reg = self.new_temp()
         self.emit_text(f"move {res_reg}, $v0")
+        if sorted_regs:
+            for index, register in enumerate(sorted_regs):
+                self.emit_text(f"lw {register}, {index * 4}($sp)")
+            self.emit_text(f"addi $sp, $sp, {len(sorted_regs) * 4}")
         return res_reg
 
     def generate_return(self, node: Return) -> None:
