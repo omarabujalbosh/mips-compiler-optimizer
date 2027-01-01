@@ -1,0 +1,29 @@
+int numbers[5];
+int i;
+int x;
+int y;
+int result;
+
+x = 50;
+y = 15;
+
+result = x + 8;
+result = result - 4;
+
+numbers[1] = x + 5;
+numbers[3] = y - 2;
+
+i = 2;
+numbers[i] = 30;
+
+x = numbers[1] + numbers[3];
+y = numbers[i];
+
+result = x + y + 10;
+
+print(x);
+print(y);
+print(result);
+print(numbers[1]);
+print(numbers[2]);
+print(numbers[3]);

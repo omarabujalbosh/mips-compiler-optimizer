@@ -1,3 +1,4 @@
+from optimizations.isel import select_immediate, optimize_array_addressing
 from ast_nodes import (
     Program,
     Function,
@@ -24,8 +25,9 @@ from ast_nodes import (
 
 
 class CodeGenerator:
-    def __init__(self, tree: Program) -> None:
+    def __init__(self, tree: Program, optimizations: set[str]) -> None:
         self.tree: Program = tree
+        self.optimizations: set[str] = optimizations
         self.data_section: list[str] = []
         self.text_section: list[str] = []
         self.temp_available: list[str] = [f"$t{i}" for i in reversed(range(10))]
@@ -145,18 +147,54 @@ class CodeGenerator:
         return register
 
     def generate_add(self, node: Add):
+        register: str = self.new_temp()
+        if (
+            isinstance(node.left, Const)
+            and not isinstance(node.right, Const)
+            and "isel" in self.optimizations
+        ):
+            source = self.generate_expression(node.right)
+            result = select_immediate("add", register, source, node.left.value)
+            if result is not None:
+                self.emit_text(result)
+                self.free_temp(source)
+                return register
+            self.free_temp(source)
+        elif (
+            isinstance(node.right, Const)
+            and not isinstance(node.left, Const)
+            and "isel" in self.optimizations
+        ):
+            source = self.generate_expression(node.left)
+            result = select_immediate("add", register, source, node.right.value)
+            if result is not None:
+                self.emit_text(result)
+                self.free_temp(source)
+                return register
+            self.free_temp(source)
         left = self.generate_expression(node.left)
         right = self.generate_expression(node.right)
-        register: str = self.new_temp()
         self.emit_text(f"add {register}, {left}, {right}")
         self.free_temp(left)
         self.free_temp(right)
         return register
 
     def generate_sub(self, node: Sub):
+        register: str = self.new_temp()
+        if (
+            isinstance(node.right, Const)
+            and not isinstance(node.left, Const)
+            and "isel" in self.optimizations
+        ):
+            source = self.generate_expression(node.left)
+            result = select_immediate("sub", register, source, node.right.value)
+            if result is not None:
+                self.emit_text(result)
+                self.free_temp(source)
+                return register
+            self.free_temp(source)
         left = self.generate_expression(node.left)
         right = self.generate_expression(node.right)
-        register: str = self.new_temp()
         self.emit_text(f"sub {register}, {left}, {right}")
         self.free_temp(left)
         self.free_temp(right)
@@ -250,6 +288,15 @@ class CodeGenerator:
         self.emit_data(f"{node.name}: .space {node.size * 4}")
 
     def generate_array_access(self, node: ArrayAccess) -> str:
+        val_reg = self.new_temp()
+        if isinstance(node.index, Const) and "isel" in self.optimizations:
+            index = optimize_array_addressing(node.index.value)
+            if index is not None:
+                addr_reg = self.new_temp()
+                self.emit_text(f"la {addr_reg}, {node.name}")
+                self.emit_text(f"lw {val_reg}, {index}({addr_reg})")
+                self.free_temp(addr_reg)
+                return val_reg
         idx_reg = self.generate_expression(node.index)
         offset_reg = self.new_temp()
         self.emit_text(f"sll {offset_reg}, {idx_reg}, 2")
@@ -260,12 +307,19 @@ class CodeGenerator:
         self.emit_text(f"add {addr_reg}, {addr_reg}, {offset_reg}")
         self.free_temp(offset_reg)
 
-        val_reg = self.new_temp()
         self.emit_text(f"lw {val_reg}, 0({addr_reg})")
         self.free_temp(addr_reg)
         return val_reg
 
     def generate_array_assign(self, node: ArrayAccess, register: str) -> None:
+        if isinstance(node.index, Const) and "isel" in self.optimizations:
+            index = optimize_array_addressing(node.index.value)
+            if index is not None:
+                addr_reg = self.new_temp()
+                self.emit_text(f"la {addr_reg}, {node.name}")
+                self.emit_text(f"sw {register}, {index}({addr_reg})")
+                self.free_temp(addr_reg)
+                return
         idx_reg = self.generate_expression(node.index)
         offset_reg = self.new_temp()
         self.emit_text(f"sll {offset_reg}, {idx_reg}, 2")

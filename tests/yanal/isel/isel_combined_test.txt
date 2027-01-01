@@ -1,0 +1,27 @@
+int arr[6];
+int x;
+int y;
+int z;
+int result;
+
+x = 10;
+y = 20;
+
+z = x + 5;
+result = y - 3;
+
+arr[0] = 10;
+arr[2] = 25;
+arr[4] = 40;
+
+x = arr[2] + arr[4];
+y = arr[0] - 5;
+
+result = x + y + 7;
+
+print(x);
+print(y);
+print(result);
+print(arr[0]);
+print(arr[2]);
+print(arr[4]);
